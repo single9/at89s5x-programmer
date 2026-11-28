@@ -199,6 +199,13 @@ cargo run -- erase
 # Verify flash contents against a HEX file without writing
 cargo run -- verify firmware.hex
 
+# Read flash contents to an Intel HEX file (add --raw for raw binary)
+cargo run -- read dump.hex
+
+# Program flash lock bits (mode2 = LB1, mode3 = LB1+LB2, mode4 = LB1+LB2+LB3)
+# Prompts for confirmation (or pass --yes); only cleared by `erase`
+cargo run -- lock mode2
+
 # Select a specific adapter by serial number, and a slower clock
 cargo run -- --serial A1B2C3D4 --clock-hz 50000 flash firmware.hex
 ```

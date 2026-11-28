@@ -15,7 +15,7 @@ use embedded_hal::spi::SpiBus;
 use ftdi_embedded_hal as hal;
 use ftdi_embedded_hal::libftd2xx::{Ft232h, Ftdi};
 
-use isp::{At89s51Programmer, Chip, DEFAULT_FLASH_SIZE};
+use isp::{At89s51Programmer, Chip, DEFAULT_FLASH_SIZE, LockMode};
 
 /// ISP programmer for AT89S51 / AT89S52, driven through an FT232RL or FT232H.
 ///
@@ -90,6 +90,31 @@ enum Command {
     },
     /// Read the flash contents back and compare against a HEX file.
     Verify { file: PathBuf },
+    /// Read flash contents to an Intel HEX (or raw binary) file.
+    Read {
+        file: PathBuf,
+        /// Write raw binary bytes instead of Intel HEX.
+        #[arg(long)]
+        raw: bool,
+    },
+    /// Program the flash protection lock bits (only cleared by `erase`).
+    Lock {
+        #[arg(value_enum)]
+        mode: LockLevel,
+        /// Skip the interactive confirmation prompt.
+        #[arg(long, short = 'y')]
+        yes: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum LockLevel {
+    /// Mode 2 (LB1): disable external MOVC and further flash programming.
+    Mode2,
+    /// Mode 3 (LB1 + LB2): Mode 2 plus disable flash verification/read-back.
+    Mode3,
+    /// Mode 4 (LB1 + LB2 + LB3): Mode 3 plus disable external execution.
+    Mode4,
 }
 
 fn open_ft232h(
@@ -287,7 +312,11 @@ where
     }
 
     match command {
-        Command::Info | Command::Selftest | Command::Probe { .. } | Command::Rst { .. } => {}
+        Command::Info => {
+            let lock = prog.read_lock_bits()?;
+            status("Lock bits", format!("0x{lock:02X}"));
+        }
+        Command::Selftest | Command::Probe { .. } | Command::Rst { .. } => {}
         Command::Erase => erase(prog)?,
         Command::Flash {
             file,
@@ -326,6 +355,36 @@ where
             prog.verify_flash(&image, |d, t| p.update(d, t))?;
             p.finish(format!("{} B OK", image.len()));
         }
+        Command::Read { file, raw } => {
+            let mut p = Progress::new("Reading");
+            let image = prog.read_flash(flash_size, |d, t| p.update(d, t))?;
+            p.finish(format!("{} B read", image.len()));
+
+            if raw {
+                fs::write(&file, &image)
+                    .with_context(|| format!("failed to write {}", file.display()))?;
+            } else {
+                let hex = hexfile::save(&image)?;
+                fs::write(&file, hex)
+                    .with_context(|| format!("failed to write {}", file.display()))?;
+            }
+            status("Saved", format!("{}  {} B", file.display(), image.len()));
+        }
+        Command::Lock { mode, yes } => {
+            let label = match mode {
+                LockLevel::Mode2 => "Mode 2 (LB1)",
+                LockLevel::Mode3 => "Mode 3 (LB1 + LB2)",
+                LockLevel::Mode4 => "Mode 4 (LB1 + LB2 + LB3)",
+            };
+            confirm_lock(label, yes)?;
+            let lock_mode = match mode {
+                LockLevel::Mode2 => LockMode::Mode2,
+                LockLevel::Mode3 => LockMode::Mode3,
+                LockLevel::Mode4 => LockMode::Mode4,
+            };
+            prog.write_lock_bits(lock_mode)?;
+            status("Locked", format!("{label} programmed (run `erase` to clear)"));
+        }
     }
 
     Ok(())
@@ -343,6 +402,26 @@ where
     let _ = std::io::stderr().flush();
     prog.chip_erase()?;
     eprintln!("chip erased  ({:.1} s)", start.elapsed().as_secs_f32());
+    Ok(())
+}
+
+fn confirm_lock(label: &str, yes: bool) -> Result<()> {
+    if yes {
+        return Ok(());
+    }
+    ensure!(
+        std::io::stdin().is_terminal(),
+        "lock requires interactive confirmation or --yes"
+    );
+    eprint!(
+        "Warning: {label} can only be cleared by a full chip erase.\nType \"yes\" to continue: "
+    );
+    let _ = std::io::stderr().flush();
+    let mut input = String::new();
+    std::io::stdin()
+        .read_line(&mut input)
+        .context("failed to read confirmation")?;
+    ensure!(input.trim() == "yes", "lock aborted");
     Ok(())
 }
 

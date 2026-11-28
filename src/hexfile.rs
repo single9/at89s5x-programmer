@@ -1,7 +1,24 @@
 //! Intel HEX loading into a flat flash image, filled with 0xFF (erased state).
 
 use anyhow::{Context, Result, bail};
-use ihex::{Reader, Record};
+use ihex::{Reader, Record, create_object_file_representation};
+
+/// Format a flat flash image as Intel HEX, omitting all-0xFF 16-byte rows.
+pub fn save(image: &[u8]) -> Result<String> {
+    const ROW: usize = 16;
+    let mut records = Vec::new();
+    for (i, chunk) in image.chunks(ROW).enumerate() {
+        if chunk.iter().all(|&b| b == 0xFF) {
+            continue;
+        }
+        records.push(Record::Data {
+            offset: (i * ROW) as u16,
+            value: chunk.to_vec(),
+        });
+    }
+    records.push(Record::EndOfFile);
+    create_object_file_representation(&records).context("failed to format Intel HEX")
+}
 
 pub fn load(text: &str, flash_size: usize) -> Result<Vec<u8>> {
     let mut image = vec![0xFFu8; flash_size];
@@ -81,5 +98,16 @@ mod tests {
 
         let err = load(&text, 4).unwrap_err();
         assert!(err.to_string().contains("outside the 4-byte flash"));
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let mut image = vec![0xFFu8; 64];
+        image[0..3].copy_from_slice(&[0x02, 0x00, 0x03]);
+        image[0x20..0x22].copy_from_slice(&[0x75, 0x90]);
+
+        let hex = save(&image).unwrap();
+        let reloaded = load(&hex, 64).unwrap();
+        assert_eq!(reloaded, image);
     }
 }

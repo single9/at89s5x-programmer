@@ -146,6 +146,13 @@ cargo run -- erase
 # 不寫入，只將 Flash 內容與 HEX 檔比對
 cargo run -- verify firmware.hex
 
+# 讀取 Flash 內容並存成 Intel HEX 檔 (加上 --raw 可存成原始二進位檔)
+cargo run -- read dump.hex
+
+# 燒錄保護鎖定位元 (mode2 = LB1、mode3 = LB1+LB2、mode4 = LB1+LB2+LB3)
+# 執行前會要求確認 (或加上 --yes)，且僅能透過 `erase` 清除
+cargo run -- lock mode2
+
 # 依序號指定轉接器，並使用較慢的時脈
 cargo run -- --serial A1B2C3D4 --clock-hz 50000 flash firmware.hex
 ```

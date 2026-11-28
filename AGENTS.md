@@ -76,7 +76,9 @@ is not obvious from the code.
 - Diagnostics: `selftest`, `probe`, `rst`, env `AT89S5X_ISP_TRACE=1`.
 - The previous signature code read the index from the wrong address byte and
   expected `1E 51 FF`; both were changed per the datasheet.
-- Lock bits and page-mode read/write are not implemented (byte mode only).
+- Page-mode read/write is not implemented (byte mode only); lock bits
+  (`read_lock_bits` / `write_lock_bits`, requiring confirmation or `--yes`)
+  and `read` are implemented (`write_lock_bits` not yet tested on real hardware).
 - Windows: verified by the user with an FT232RL (WinUSB via Zadig). CI builds
   Windows, macOS and Linux (`ci.yml`); the Windows .exe links D2XX and the CRT
   statically (`Cargo.toml`, `.cargo/config.toml`), so it needs no extra DLLs.

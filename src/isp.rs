@@ -46,6 +46,28 @@ impl Chip {
     }
 }
 
+/// Flash protection mode (AT89S51 / AT89S52 "Program Memory Lock Bits").
+/// Lock bits can only be cleared by a full Chip Erase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LockMode {
+    /// Mode 2 (LB1): disable MOVC from external memory and further programming.
+    Mode2,
+    /// Mode 3 (LB1 + LB2): Mode 2 plus disable flash read/verify.
+    Mode3,
+    /// Mode 4 (LB1 + LB2 + LB3): Mode 3 plus disable external execution.
+    Mode4,
+}
+
+impl LockMode {
+    fn opcode_byte2(self) -> u8 {
+        match self {
+            LockMode::Mode2 => 0xE1,
+            LockMode::Mode3 => 0xE2,
+            LockMode::Mode4 => 0xE3,
+        }
+    }
+}
+
 /// Delay after each written byte, waiting for the internal write cycle to finish.
 const BYTE_WRITE_DELAY: Duration = Duration::from_millis(4);
 /// Delay after a chip-erase command, waiting for the erase cycle to finish.
@@ -229,6 +251,23 @@ where
         Ok(())
     }
 
+    pub fn read_lock_bits(&mut self) -> Result<u8> {
+        let mut buf = [0x24, 0x00, 0x00, 0x00];
+        self.spi
+            .transfer_in_place(&mut buf)
+            .context("SPI transfer failed during Read Lock Bits")?;
+        Ok(buf[3])
+    }
+
+    pub fn write_lock_bits(&mut self, mode: LockMode) -> Result<()> {
+        let mut buf = [0xAC, mode.opcode_byte2(), 0x00, 0x00];
+        self.spi
+            .transfer_in_place(&mut buf)
+            .context("SPI transfer failed during Write Lock Bits")?;
+        sleep(BYTE_WRITE_DELAY);
+        Ok(())
+    }
+
     pub fn write_byte(&mut self, addr: u16, data: u8) -> Result<()> {
         let mut buf = [0x40, (addr >> 8) as u8, addr as u8, data];
         self.spi
@@ -264,6 +303,21 @@ where
             .transfer_in_place(&mut buf)
             .context("SPI transfer failed during Read Program Memory")?;
         Ok(buf.chunks(4).map(|frame| frame[3]).collect())
+    }
+
+    pub fn read_flash(
+        &mut self,
+        len: usize,
+        mut progress: impl FnMut(usize, usize),
+    ) -> Result<Vec<u8>> {
+        const BLOCK: usize = 32;
+        let mut out = Vec::with_capacity(len);
+        for base in (0..len).step_by(BLOCK) {
+            let chunk_len = (len - base).min(BLOCK);
+            out.extend_from_slice(&self.read_block(base, chunk_len)?);
+            progress(base + chunk_len, len);
+        }
+        Ok(out)
     }
 
     pub fn verify_flash(
