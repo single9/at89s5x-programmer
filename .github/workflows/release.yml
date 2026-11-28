@@ -137,7 +137,9 @@ jobs:
           cat > notes.md <<'NOTES'
           Prebuilt binaries of `at89s5x-isp` for Linux x86_64, Windows x86_64 and macOS (universal: Intel and Apple Silicon).
 
-          - Verified on real hardware: FT232RL (bit-bang) with an AT89S52, on Linux, Windows and macOS.
+          - Verified on real hardware:
+            - FT232RL (bit-bang) with an AT89S52, on Linux, Windows and macOS.
+            - CH341 / CH341A / CH341B (`1a86:5512` UIO bit-bang) with an AT89S52, on Linux.
           - Not verified: AT89S51 on a real chip, the FT232H path.
           - Linux: run `scripts/setup-linux.sh` from the repository once for USB permissions.
           - Windows: install the WinUSB driver for the adapter with Zadig first.
