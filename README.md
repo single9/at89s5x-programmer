@@ -10,9 +10,10 @@ A command-line ISP programmer for the Atmel/Microchip **AT89S51** and
   discontinued FT232RL, is expected to work the same way but is
   **untested on real hardware**
 - **FT232H**: hardware SPI over MPSSE (**untested on real hardware**)
-- **CH341 / CH341A** (`1a86:5512` in EPP/I2C/SPI mode): software SPI over
-  UIO bit-bang mode (loopback `selftest` verified; target programming
-  **untested on real hardware**)
+- **CH341 / CH341A / CH341B** (`1a86:5512` in EPP/I2C/SPI mode): software SPI
+  over UIO bit-bang mode (verified on a real AT89S52: `selftest`, `info`,
+  `flash`, and `verify` pass; use `--clock-hz 50000` if full-chip `verify`
+  sees occasional bit errors on jumper wires)
 
 ## How it works
 
@@ -145,18 +146,24 @@ may own the device. Try running with `sudo`.
 
 All supported adapters use the same wiring, and only the adapter-side pin names differ.
 
-| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) | CH341 (bit-bang) |
-|--------|-------------|--------------------|--------------------------|------------------|
+| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) | CH341 / CH341A / CH341B (bit-bang) |
+|--------|-------------|--------------------|--------------------------|------------------------------------|
 | SCK    | 8 (P1.7)    | TXD (D0)           | AD0 | DCK (D3) |
 | MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 | DOUT (D5) |
 | MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 | DIN (D7), input |
 | RST    | 9 (with R1, see below) | CTS# (D3) | AD3 | CS0 (D0) |
 | GND    | 20          | GND                | GND | GND |
 
+> **CH341 / CH341B pin note:** In EPP/I2C/SPI (UIO) mode (`1a86:5512`), `DOUT`
+> (D5) is SPI **MOSI** (output to target pin 6) and `DIN` (D7) is SPI **MISO**
+> (input from target pin 7). These are synchronous SPI pins—not UART `TXD`/`RXD`—and
+> must not be swapped or shorted together (except when running `selftest`
+> without a target).
+
 Set the board's VCCIO/jumper to the target's supply voltage (3.3 V or 5 V)
 so the logic levels match. Counterfeit FT232RL chips may misbehave in
-bit-bang mode. The FT232H path has not been tested on real hardware, and only
-the FT232RL path has been verified.
+bit-bang mode. The FT232H path has not been tested on real hardware; FT232RL
+and CH341 have been verified on real AT89S52 hardware.
 
 ### Example target circuit
 

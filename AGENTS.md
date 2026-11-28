@@ -63,6 +63,10 @@ is not obvious from the code.
   replies came from the target's minimal system (rebuilt by the user; the
   adapter wiring was unchanged), not the software. Blank
   0xFF bytes are skipped on write; progress prints every 256 bytes.
+- CH341 (`1a86:5512`) verified on a real AT89S52 (2026-11-29): `selftest`,
+  `info` (`1E 52 06`), and `flash` (`examples/blink_p1_0.hex`) pass at 100 kHz;
+  full 8 KB `verify` passes cleanly at `--clock-hz 50000` (100 kHz had
+  occasional single-bit/byte read errors on jumper wires).
 - Not yet tried on a real AT89S51.
 - FT232RNL (successor of the EOL FT232RL) is listed in the README as expected
   to work but untested. The code matches only VID/PID 0403:6001, so it should
@@ -99,6 +103,6 @@ confirmation, and never reuse a published version number.
 - Project lives on a `/mnt` volume owned by root: `sed -i` prints a
   permission warning (use Edit instead) and git needs
   `-c safe.directory='*'`.
-- Adapter is auto-detected from USB IDs (0403:6001 FT232R, 0403:6014 FT232H);
-  `--adapter` only overrides it.
+- Adapter is auto-detected from USB IDs (0403:6001 FT232R, 0403:6014 FT232H,
+  1a86:5512 CH341); `--adapter` only overrides it.
 - Reply to the user in 台灣正體中文.
