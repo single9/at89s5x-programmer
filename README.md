@@ -146,23 +146,23 @@ may own the device. Try running with `sudo`.
 
 All supported adapters use the same wiring, and only the adapter-side pin names differ.
 
-| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) |
-|--------|-------------|--------------------|--------------------------|
-| SCK    | 8 (P1.7)    | TXD (D0)           | AD0 |
-| MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 |
-| MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 |
-| RST    | 9 (with R1, see below) | CTS# (D3) | AD3 |
-| GND    | 20          | GND                | GND |
+| AT89S5x pin | Signal | FT232RL (bit-bang) | FT232H (MPSSE, untested) |
+|-------------|--------|--------------------|--------------------------|
+| 6 (P1.5)    | MOSI   | RXD (D1)           | AD1 |
+| 7 (P1.6)    | MISO   | RTS# (D2), input   | AD2 |
+| 8 (P1.7)    | SCK    | TXD (D0)           | AD0 |
+| 9 (with R1, see below) | RST | CTS# (D3)     | AD3 |
+| 20          | GND    | GND                | GND |
 
 #### CH341 / CH341A / CH341B (EPP/I2C/SPI UIO bit-bang, `1a86:5512`)
 
-| CH341 pin | UIO bit | Signal | Direction | AT89S5x pin | Notes |
-|-----------|---------|--------|-----------|-------------|-------|
-| `CS0`  | D0 | RST  | Output | 9 (with R1, see below) | Active-high ISP reset |
-| `DCK`  | D3 | SCK  | Output | 8 (P1.7) | SPI clock |
-| `DOUT` | D5 | MOSI | Output | 6 (P1.5) | SPI data out (not UART `TXD`) |
-| `DIN`  | D7 | MISO | Input  | 7 (P1.6) | SPI data in (not UART `RXD`) |
-| `GND`  | —  | GND  | —      | 20       | Common ground |
+| AT89S5x pin | Signal | CH341 pin | UIO bit | Direction | Notes |
+|-------------|--------|-----------|---------|-----------|-------|
+| 6 (P1.5)    | MOSI   | `DOUT`    | D5      | Output    | SPI data out |
+| 7 (P1.6)    | MISO   | `DIN`     | D7      | Input     | SPI data in |
+| 8 (P1.7)    | SCK    | `DCK`     | D3      | Output    | SPI clock |
+| 9 (with R1, see below) | RST | `CS0` | D0      | Output    | Active-high ISP reset |
+| 20          | GND    | `GND`     | —       | —         | Common ground |
 
 > Do not swap `DOUT` and `DIN` or short them together (short `DOUT`↔`DIN` only
 > when running `selftest` without a target).
