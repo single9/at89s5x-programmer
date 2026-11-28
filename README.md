@@ -10,6 +10,9 @@ A command-line ISP programmer for the Atmel/Microchip **AT89S51** and
   discontinued FT232RL, is expected to work the same way but is
   **untested on real hardware**
 - **FT232H**: hardware SPI over MPSSE (**untested on real hardware**)
+- **CH341 / CH341A** (`1a86:5512` in EPP/I2C/SPI mode): software SPI over
+  UIO bit-bang mode (loopback `selftest` verified; target programming
+  **untested on real hardware**)
 
 ## How it works
 
@@ -73,25 +76,29 @@ cargo install --git https://github.com/single9/at89s5x-programmer
 
 ### 3. Linux USB permissions
 
-The FT232R backend uses libusb. It detaches the kernel's `ftdi_sio` driver
-automatically while the tool runs and hands it back afterwards, so you do
-**not** need `rmmod`, and `/dev/ttyUSB*` keeps working the rest of the time.
-It only needs permission to open the USB device. From a clone of the
-repository, run:
+The FT232R and CH341 backends use libusb. They detach the kernel's
+`ftdi_sio` or `spi_ch341` driver automatically while the tool runs and hand
+it back afterwards, so you do **not** need `rmmod`, and `/dev/ttyUSB*`
+keeps working the rest of the time. It only needs permission to open the
+USB device. From a clone of the repository, run:
 
 ```sh
 ./scripts/setup-linux.sh
 ```
 
 The script adds your user to the `plugdev` group, and
-installs a udev rule. Then **unplug and re-plug the adapter** (and log out
-and back in if you were just added to `plugdev`). It is safe to re-run.
+installs udev rules for FT232R and CH341. Then **unplug and re-plug the adapter**
+(and log out and back in if you were just added to `plugdev`). It is safe to re-run.
 
 Manual equivalent, for a downloaded binary without the repository:
 
 ```sh
+# FT232R (0403:6001)
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6001", GROUP="plugdev", MODE="0660"' \
   | sudo tee /etc/udev/rules.d/99-ft232r.rules
+# CH341 in EPP/I2C/SPI mode (1a86:5512)
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5512", GROUP="plugdev", MODE="0660"' \
+  | sudo tee /etc/udev/rules.d/99-ch341.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
@@ -136,15 +143,15 @@ may own the device. Try running with `sudo`.
 
 ![Wiring diagram](docs/wiring.svg)
 
-Both adapters use the same wiring, and only the adapter-side pin names differ.
+All supported adapters use the same wiring, and only the adapter-side pin names differ.
 
-| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) |
-|--------|-------------|--------------------|--------------------------|
-| SCK    | 8 (P1.7)    | TXD (D0)           | AD0 |
-| MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 |
-| MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 |
-| RST    | 9 (with R1, see below) | CTS# (D3) | AD3 |
-| GND    | 20          | GND                | GND |
+| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) | CH341 (bit-bang) |
+|--------|-------------|--------------------|--------------------------|------------------|
+| SCK    | 8 (P1.7)    | TXD (D0)           | AD0 | DCK (D3) |
+| MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 | DOUT (D5) |
+| MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 | DIN (D7), input |
+| RST    | 9 (with R1, see below) | CTS# (D3) | AD3 | CS0 (D0) |
+| GND    | 20          | GND                | GND | GND |
 
 Set the board's VCCIO/jumper to the target's supply voltage (3.3 V or 5 V)
 so the logic levels match. Counterfeit FT232RL chips may misbehave in
@@ -168,9 +175,9 @@ every time.
 
 ## Usage
 
-The adapter (FT232RL or FT232H) is detected automatically from its USB ID.
-Pass `--adapter ft232r` or `--adapter ft232h` only to override it, e.g. when
-both are plugged in.
+The adapter (FT232RL, FT232H, or CH341) is detected automatically from its USB ID.
+Pass `--adapter ft232r`, `--adapter ft232h`, or `--adapter ch341` only to override
+it, e.g. when multiple adapters are plugged in.
 
 ```sh
 # Identify the chip (reads the 3 signature bytes)

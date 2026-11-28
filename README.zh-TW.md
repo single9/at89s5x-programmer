@@ -6,6 +6,7 @@ Atmel / Microchip **AT89S51** 與 **AT89S52** 的命令列 ISP 燒錄工具，�
 
 - **FT232RL / FT232R** (便宜的 UART 橋接模組)：以 bit-bang 模式實作軟體 SPI。已停產的 FT232RL 的後繼品 **FT232RNL** 預期可用相同方式運作，但**尚未在實體硬體上測試**
 - **FT232H**：以 MPSSE 提供硬體 SPI (**尚未在實體硬體上測試**)
+- **CH341 / CH341A** (`1a86:5512`，EPP/I2C/SPI 模式)：以 UIO bit-bang 模式實作軟體 SPI (已通過 `selftest` 迴路測試；實際目標晶片燒錄**尚未在實體硬體上測試**)
 
 ## 運作原理
 
@@ -53,19 +54,23 @@ cargo install --git https://github.com/single9/at89s5x-programmer
 
 ### 3. Linux USB 權限
 
-FT232R 後端使用 libusb。程式執行期間會自動分離核心的 `ftdi_sio` 驅動程式，結束後再歸還，因此**不需要** `rmmod`，`/dev/ttyUSB*` 平時也能照常使用。只需要取得開啟 USB 裝置的權限。在 repository 的複本中請執行：
+FT232R 與 CH341 後端皆使用 libusb。程式執行期間會自動分離核心的 `ftdi_sio` 或 `spi_ch341` 驅動程式，結束後再歸還，因此**不需要** `rmmod`，`/dev/ttyUSB*` 平時也能照常使用。只需要取得開啟 USB 裝置的權限。在 repository 的複本中請執行：
 
 ```sh
 ./scripts/setup-linux.sh
 ```
 
-此腳本會將使用者加入 `plugdev` 群組，並安裝 udev 規則。完成後請**重新拔插轉接器** (若剛被加入 `plugdev`，還需登出再登入)。腳本可以重複執行。
+此腳本會將使用者加入 `plugdev` 群組，並安裝 FT232R 與 CH341 的 udev 規則。完成後請**重新拔插轉接器** (若剛被加入 `plugdev`，還需登出再登入)。腳本可以重複執行。
 
 若是下載執行檔而沒有 repository，請手動設定：
 
 ```sh
+# FT232R (0403:6001)
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6001", GROUP="plugdev", MODE="0660"' \
   | sudo tee /etc/udev/rules.d/99-ft232r.rules
+# CH341 EPP/I2C/SPI 模式 (1a86:5512)
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5512", GROUP="plugdev", MODE="0660"' \
+  | sudo tee /etc/udev/rules.d/99-ch341.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
@@ -100,15 +105,15 @@ xattr -d com.apple.quarantine at89s5x-isp   # 只需執行一次，說明見下�
 
 ![接線圖](docs/wiring.svg)
 
-兩種轉接器的接法相同，只有轉接器端的接腳名稱不同。
+所有支援的轉接器接法相同，只有轉接器端的接腳名稱不同。
 
-| 訊號 | AT89S5x 接腳 | FT232RL (bit-bang) | FT232H (MPSSE，未測試) |
-|------|--------------|--------------------|------------------------|
-| SCK  | 8 (P1.7)     | TXD (D0)           | AD0 |
-| MOSI | 6 (P1.5)     | RXD (D1)           | AD1 |
-| MISO | 7 (P1.6)     | RTS# (D2)，輸入    | AD2 |
-| RST  | 9 (搭配 R1，見下方) | CTS# (D3)   | AD3 |
-| GND  | 20           | GND                | GND |
+| 訊號 | AT89S5x 接腳 | FT232RL (bit-bang) | FT232H (MPSSE，未測試) | CH341 (bit-bang) |
+|------|--------------|--------------------|------------------------|------------------|
+| SCK  | 8 (P1.7)     | TXD (D0)           | AD0 | DCK (D3) |
+| MOSI | 6 (P1.5)     | RXD (D1)           | AD1 | DOUT (D5) |
+| MISO | 7 (P1.6)     | RTS# (D2)，輸入    | AD2 | DIN (D7)，輸入 |
+| RST  | 9 (搭配 R1，見下方) | CTS# (D3)   | AD3 | CS0 (D0) |
+| GND  | 20           | GND                | GND | GND |
 
 請將模組的 VCCIO 或跳線設定為目標板的供電電壓 (3.3 V 或 5 V)，使邏輯準位一致。仿冒的 FT232RL 晶片在 bit-bang 模式下可能無法正常運作。FT232H 路徑尚未在實體硬體上測試，僅 FT232RL 路徑已驗證。
 
@@ -124,7 +129,7 @@ xattr -d com.apple.quarantine at89s5x-isp   # 只需執行一次，說明見下�
 
 ## 使用方式
 
-轉接器 (FT232RL 或 FT232H) 會依 USB ID 自動偵測。只有需要覆寫時才加上 `--adapter ft232r` 或 `--adapter ft232h`，例如兩種轉接器同時插著的時候。
+轉接器 (FT232RL、FT232H 或 CH341) 會依 USB ID 自動偵測。只有需要覆寫時才加上 `--adapter ft232r`、`--adapter ft232h` 或 `--adapter ch341`，例如同時插著多顆轉接器的時候。
 
 ```sh
 # 辨識晶片 (讀取 3 個簽名位元組)

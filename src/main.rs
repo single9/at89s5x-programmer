@@ -1,4 +1,5 @@
 mod bitbang;
+mod ch341;
 mod hexfile;
 mod isp;
 
@@ -45,6 +46,7 @@ struct Cli {
 enum Adapter {
     Ft232h,
     Ft232r,
+    Ch341,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -160,8 +162,8 @@ impl Progress {
     }
 }
 
-/// Pick the adapter type from the USB IDs of the connected FTDI devices
-/// (0403:6001 = FT232R, 0403:6014 = FT232H).
+/// Pick the adapter type from the USB IDs of connected devices
+/// (0403:6001 = FT232R, 0403:6014 = FT232H, 1a86:5512 = CH341).
 fn detect_adapter(serial: Option<&str>) -> Result<Adapter> {
     let mut first = None;
     for device in rusb::devices()
@@ -171,12 +173,10 @@ fn detect_adapter(serial: Option<&str>) -> Result<Adapter> {
         let Ok(desc) = device.device_descriptor() else {
             continue;
         };
-        if desc.vendor_id() != 0x0403 {
-            continue;
-        }
-        let adapter = match desc.product_id() {
-            0x6001 => Adapter::Ft232r,
-            0x6014 => Adapter::Ft232h,
+        let adapter = match (desc.vendor_id(), desc.product_id()) {
+            (0x0403, 0x6001) => Adapter::Ft232r,
+            (0x0403, 0x6014) => Adapter::Ft232h,
+            (0x1A86, 0x5512) => Adapter::Ch341,
             _ => continue,
         };
         if let Some(want) = serial {
@@ -193,7 +193,7 @@ fn detect_adapter(serial: Option<&str>) -> Result<Adapter> {
         first.get_or_insert(adapter);
     }
     let adapter = first.context(
-        "no supported adapter found (FT232R 0403:6001 or FT232H 0403:6014); check the USB connection, or pass --adapter",
+        "no supported adapter found (FT232R 0403:6001, FT232H 0403:6014, or CH341 1a86:5512); check the USB connection, or pass --adapter",
     )?;
     Ok(adapter)
 }
@@ -211,6 +211,7 @@ fn main() -> Result<()> {
             match adapter {
                 Adapter::Ft232h => "FT232H (MPSSE)",
                 Adapter::Ft232r => "FT232R (bit-bang)",
+                Adapter::Ch341 => "CH341 (bit-bang)",
             },
             cli.clock_hz as f32 / 1000.0
         ),
@@ -222,6 +223,10 @@ fn main() -> Result<()> {
         }
         Adapter::Ft232r => {
             let (spi, rst) = bitbang::open(cli.serial.as_deref(), cli.clock_hz)?;
+            execute(At89s51Programmer::new(spi, rst), cli.command)
+        }
+        Adapter::Ch341 => {
+            let (spi, rst) = ch341::open(cli.serial.as_deref(), cli.clock_hz)?;
             execute(At89s51Programmer::new(spi, rst), cli.command)
         }
     }
