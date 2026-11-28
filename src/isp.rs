@@ -302,7 +302,12 @@ where
         self.spi
             .transfer_in_place(&mut buf)
             .context("SPI transfer failed during Read Program Memory")?;
-        Ok(buf.chunks(4).map(|frame| frame[3]).collect())
+        Ok(buf
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[_, _, _, data]| data)
+            .collect())
     }
 
     pub fn read_flash(
@@ -329,12 +334,17 @@ where
         for (n, expected) in image.chunks(BLOCK).enumerate() {
             let base = n * BLOCK;
             let actual = self.read_block(base, expected.len())?;
-            if let Some(i) = (0..expected.len()).find(|&i| actual[i] != expected[i]) {
+            if let Some((i, (&exp, &act))) = expected
+                .iter()
+                .zip(actual.iter())
+                .enumerate()
+                .find(|(_, (e, a))| e != a)
+            {
                 bail!(
                     "Verify failed at address 0x{:04X}: expected 0x{:02X}, read 0x{:02X}",
                     base + i,
-                    expected[i],
-                    actual[i]
+                    exp,
+                    act
                 );
             }
             progress(base + expected.len(), image.len());

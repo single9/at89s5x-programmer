@@ -162,7 +162,9 @@ impl Inner {
                 Err(rusb::Error::Timeout) => continue,
                 Err(e) => return Err(usb_err("bulk read", e)),
             };
-            rx.extend_from_slice(&buf[..n]);
+            if let Some(payload) = buf.get(..n) {
+                rx.extend_from_slice(payload);
+            }
         }
         Ok(rx)
     }
@@ -175,30 +177,28 @@ impl Inner {
         for &byte in tx {
             for bit in (0..8).rev() {
                 let mosi = if byte >> bit & 1 != 0 { MOSI } else { 0 };
-                let mut ops = [0u8; 5];
-                let mut len = 0;
+                let lo = CMD_UIO_STM_OUT | rst | mosi; // SCK low: data setup
+                let hi = CMD_UIO_STM_OUT | rst | mosi | SCK; // SCK high: target samples MOSI
+                let ops_no_delay = [lo, hi, CMD_UIO_STM_IN];
+                let ops_with_delay = [
+                    lo,
+                    CMD_UIO_STM_US | self.half_period_us,
+                    hi,
+                    CMD_UIO_STM_US | self.half_period_us,
+                    CMD_UIO_STM_IN,
+                ];
+                let ops: &[u8] = if self.half_period_us > 0 {
+                    &ops_with_delay
+                } else {
+                    &ops_no_delay
+                };
 
-                ops[len] = CMD_UIO_STM_OUT | rst | mosi; // SCK low: data setup
-                len += 1;
-                if self.half_period_us > 0 {
-                    ops[len] = CMD_UIO_STM_US | self.half_period_us;
-                    len += 1;
-                }
-                ops[len] = CMD_UIO_STM_OUT | rst | mosi | SCK; // SCK high: target samples MOSI
-                len += 1;
-                if self.half_period_us > 0 {
-                    ops[len] = CMD_UIO_STM_US | self.half_period_us;
-                    len += 1;
-                }
-                ops[len] = CMD_UIO_STM_IN; // sample MISO while SCK is high
-                len += 1;
-
-                if !batcher.can_fit(len) {
+                if !batcher.can_fit(ops.len()) {
                     let (pkt, want) = batcher.finish();
                     samples.extend_from_slice(&self.send_and_read(&pkt, want)?);
                     batcher = UioBatcher::new();
                 }
-                batcher.push_ops(&ops[..len], 1);
+                batcher.push_ops(ops, 1);
             }
         }
 
@@ -232,8 +232,9 @@ impl Inner {
         };
         let rx = self.exec_ops(&[CMD_UIO_STM_OUT | state, CMD_UIO_STM_IN], 1)?;
         self.out = state;
-        if std::env::var_os("AT89S5X_ISP_TRACE").is_some() {
-            let p = rx[0];
+        if std::env::var_os("AT89S5X_ISP_TRACE").is_some()
+            && let Some(&p) = rx.first()
+        {
             eprintln!(
                 "trace: drove RST {} -> pins read back: SCK={} MOSI={} MISO={} RST={}",
                 if high { "high" } else { "low" },
@@ -278,7 +279,10 @@ impl SpiBus<u8> for Ch341Spi {
         let mut tx = write.to_vec();
         tx.resize(len, 0);
         let rx = self.0.borrow_mut().spi_transfer(&tx)?;
-        read.copy_from_slice(&rx[..read.len()]);
+        let slice = rx
+            .get(..read.len())
+            .ok_or_else(|| Ch341Error("short SPI readback".into()))?;
+        read.copy_from_slice(slice);
         Ok(())
     }
 

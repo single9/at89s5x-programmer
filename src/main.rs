@@ -344,7 +344,7 @@ where
                     image.iter().rposition(|&b| b != 0xFF).map_or(0, |i| i + 1)
                 };
                 let mut p = Progress::new("Verifying");
-                prog.verify_flash(&image[..end], |d, t| p.update(d, t))?;
+                prog.verify_flash(image.get(..end).unwrap_or(&image), |d, t| p.update(d, t))?;
                 p.finish(format!("{end} B OK"));
             }
             status("Done", format!("{:.1} s total", t0.elapsed().as_secs_f32()));

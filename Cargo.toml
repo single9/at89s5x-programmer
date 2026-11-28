@@ -22,3 +22,15 @@ libftd2xx = { version = "0.33", features = ["static"] }
 # binary depends on Homebrew's libusb at an arm64-only path.
 [target.'cfg(target_os = "macos")'.dependencies]
 rusb = { version = "0.9.4", features = ["vendored"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+indexing_slicing = "warn"

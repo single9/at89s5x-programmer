@@ -32,13 +32,13 @@ pub fn load(text: &str, flash_size: usize) -> Result<Vec<u8>> {
                 let start = base_addr + offset as u32;
                 for (i, byte) in value.into_iter().enumerate() {
                     let addr = start as usize + i;
-                    if addr >= flash_size {
+                    let Some(slot) = image.get_mut(addr) else {
                         bail!(
                             "HEX file contains data at address 0x{addr:04X}, \
                              which is outside the {flash_size}-byte flash (AT89S51 = 4 KB)"
                         );
-                    }
-                    image[addr] = byte;
+                    };
+                    *slot = byte;
                 }
                 any_data = true;
             }

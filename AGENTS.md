@@ -108,3 +108,12 @@ confirmation, and never reuse a published version number.
 - Adapter is auto-detected from USB IDs (0403:6001 FT232R, 0403:6014 FT232H,
   1a86:5512 CH341); `--adapter` only overrides it.
 - Reply to the user in 台灣正體中文.
+
+## Rust Code Standards (mandatory)
+
+- `unsafe_code = "forbid"` in `Cargo.toml`; no `unwrap`, `expect`, `panic`,
+  `todo`, `unimplemented`, `unreachable`, or direct indexing/slicing in
+  production code (enforced via `[lints.clippy]` and `clippy.toml`, which
+  allows them in tests).
+- Use `.get()` / `.get_mut()` / iterators / `as_chunks` instead of indexing or
+  slicing; verify with `cargo clippy --all-targets -- -D warnings`.

@@ -123,8 +123,8 @@ impl Inner {
                     Err(rusb::Error::Timeout) => continue,
                     Err(e) => return Err(usb_err("bulk read", e)),
                 };
-                if n > 2 {
-                    rx.extend_from_slice(&buf[2..n]);
+                if let Some(payload) = buf.get(2..n) {
+                    rx.extend_from_slice(payload);
                 }
             }
         }
@@ -152,11 +152,10 @@ impl Inner {
 
         // MISO is stable while SCK is high; it appears one entry later.
         let mut out = Vec::with_capacity(tx.len());
-        for byte_idx in 0..tx.len() {
+        for byte_samples in rx.get(2..).unwrap_or(&[]).as_chunks::<16>().0 {
             let mut value = 0u8;
-            for bit in 0..8 {
-                let sample = rx[(byte_idx * 8 + bit) * 2 + 2];
-                value = value << 1 | u8::from(sample & MISO != 0);
+            for &sample in byte_samples.iter().step_by(2) {
+                value = (value << 1) | u8::from(sample & MISO != 0);
             }
             out.push(value);
         }
@@ -171,8 +170,9 @@ impl Inner {
         };
         // Second entry: readback lags by one sample, so it shows the settled pins.
         let rx = self.run(&[state, state])?;
-        if std::env::var_os("AT89S5X_ISP_TRACE").is_some() {
-            let p = rx[1];
+        if std::env::var_os("AT89S5X_ISP_TRACE").is_some()
+            && let Some(&p) = rx.get(1)
+        {
             eprintln!(
                 "trace: drove RST {} -> pins read back: SCK={} MOSI={} MISO={} RST={}",
                 if high { "high" } else { "low" },
@@ -217,7 +217,10 @@ impl SpiBus<u8> for BitbangSpi {
         let mut tx = write.to_vec();
         tx.resize(len, 0);
         let rx = self.0.borrow_mut().spi_transfer(&tx)?;
-        read.copy_from_slice(&rx[..read.len()]);
+        let slice = rx
+            .get(..read.len())
+            .ok_or_else(|| BitbangError("short SPI readback".into()))?;
+        read.copy_from_slice(slice);
         Ok(())
     }
 
@@ -252,7 +255,8 @@ fn baud_to_value_index(baud: u32) -> (u16, u16) {
     let baud = baud.max(184); // lowest rate the divisor can express
     let divisor = 48_000_000 / baud; // in 1/16 units
     let best = (divisor / 2 + divisor % 2).min(0x1FFFF); // in 1/8 units
-    let mut encoded = (best >> 3) | (FRAC_CODE[(best & 7) as usize] << 14);
+    let frac = FRAC_CODE.get((best & 7) as usize).copied().unwrap_or(0);
+    let mut encoded = (best >> 3) | (frac << 14);
     // Divisors 1 and 0x4001 have special meanings on the wire.
     if encoded == 1 {
         encoded = 0;
