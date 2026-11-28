@@ -146,19 +146,26 @@ may own the device. Try running with `sudo`.
 
 All supported adapters use the same wiring, and only the adapter-side pin names differ.
 
-| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) | CH341 / CH341A / CH341B (bit-bang) |
-|--------|-------------|--------------------|--------------------------|------------------------------------|
-| SCK    | 8 (P1.7)    | TXD (D0)           | AD0 | DCK (D3) |
-| MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 | DOUT (D5) |
-| MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 | DIN (D7), input |
-| RST    | 9 (with R1, see below) | CTS# (D3) | AD3 | CS0 (D0) |
-| GND    | 20          | GND                | GND | GND |
+| Signal | AT89S5x pin | FT232RL (bit-bang) | FT232H (MPSSE, untested) |
+|--------|-------------|--------------------|--------------------------|
+| SCK    | 8 (P1.7)    | TXD (D0)           | AD0 |
+| MOSI   | 6 (P1.5)    | RXD (D1)           | AD1 |
+| MISO   | 7 (P1.6)    | RTS# (D2), input   | AD2 |
+| RST    | 9 (with R1, see below) | CTS# (D3) | AD3 |
+| GND    | 20          | GND                | GND |
 
-> **CH341 / CH341B pin note:** In EPP/I2C/SPI (UIO) mode (`1a86:5512`), `DOUT`
-> (D5) is SPI **MOSI** (output to target pin 6) and `DIN` (D7) is SPI **MISO**
-> (input from target pin 7). These are synchronous SPI pins—not UART `TXD`/`RXD`—and
-> must not be swapped or shorted together (except when running `selftest`
-> without a target).
+#### CH341 / CH341A / CH341B (EPP/I2C/SPI UIO bit-bang, `1a86:5512`)
+
+| CH341 pin | UIO bit | Signal | Direction | AT89S5x pin | Notes |
+|-----------|---------|--------|-----------|-------------|-------|
+| `CS0`  | D0 | RST  | Output | 9 (with R1, see below) | Active-high ISP reset |
+| `DCK`  | D3 | SCK  | Output | 8 (P1.7) | SPI clock |
+| `DOUT` | D5 | MOSI | Output | 6 (P1.5) | SPI data out (not UART `TXD`) |
+| `DIN`  | D7 | MISO | Input  | 7 (P1.6) | SPI data in (not UART `RXD`) |
+| `GND`  | —  | GND  | —      | 20       | Common ground |
+
+> Do not swap `DOUT` and `DIN` or short them together (short `DOUT`↔`DIN` only
+> when running `selftest` without a target).
 
 Set the board's VCCIO/jumper to the target's supply voltage (3.3 V or 5 V)
 so the logic levels match. Counterfeit FT232RL chips may misbehave in
