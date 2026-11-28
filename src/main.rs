@@ -383,7 +383,10 @@ where
                 LockLevel::Mode4 => LockMode::Mode4,
             };
             prog.write_lock_bits(lock_mode)?;
-            status("Locked", format!("{label} programmed (run `erase` to clear)"));
+            status(
+                "Locked",
+                format!("{label} programmed (run `erase` to clear)"),
+            );
         }
     }
 
